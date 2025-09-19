@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Lottery Picker — Live (PWA v2)</title>
+<meta name="theme-color" content="#0f1222">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png" sizes="192x192">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<style>
+  :root{--bg:#0f1222;--panel:#171a2c;--panel2:#1f2340;--text:#eef1ff;--muted:#b7bfdd;--accent:#7aa2ff;--accent2:#64e1b9;--danger:#ff6b6b;--border:#2a3058;--hot:#ffd166}
+  *{box-sizing:border-box} html,body{height:100%}
+  body{margin:0;background:radial-gradient(1000px 700px at 10% -10%,#1b1e36 0%,var(--bg) 60%);color:#eef1ff;font-family:ui-sans-serif,system-ui,-apple-system,Segoe UI,Inter,Roboto,Arial;
+       padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); padding-bottom: env(safe-area-inset-bottom);}
+  header{padding:16px;border-bottom:1px solid var(--border);background:linear-gradient(180deg,rgba(122,162,255,.07),transparent)}
+  h1{margin:0;font-size:20px}
+  main{padding:16px;display:grid;gap:16px}
+  .card{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--border);border-radius:14px;padding:14px}
+  label{font-size:12px;color:#b7bfdd;display:block;margin-bottom:6px}
+  input,select{width:100%;padding:10px;border-radius:10px;background:#13183a;border:1px solid var(--border);color:#eef1ff;outline:none;font-size:16px}
+  .row{display:grid;gap:10px}
+  @media(min-width:900px){.row.cols-2{grid-template-columns:1fr 1fr}.row.cols-3{grid-template-columns:1fr 1fr 1fr}}
+  .btn{background:var(--accent);border:none;color:#0b0f1a;padding:10px 12px;border-radius:10px;font-weight:700;cursor:pointer;font-size:16px}
+  .btn.ghost{background:transparent;color:#eef1ff;border:1px solid var(--border)}
+  .btn.ok{background:var(--accent2);color:#041913}
+  .btn.danger{background:var(--danger);color:#220b0b}
+  .btn.warn{background:var(--hot);color:#231905}
+  .grid{display:grid;gap:8px;grid-template-columns:repeat(7,1fr)}
+  .chip{background:#11183a;border:1px solid var(--border);border-radius:10px;padding:10px 0;text-align:center;cursor:pointer;user-select:none; position:relative}
+  .chip.sel{background:#7aa2ff;color:#0b0f1a;border-color:#7aa2ff;font-weight:800}
+  .chip.powerball{border-style:dashed}
+  .chip.hot::after{content:'★'; position:absolute; top:4px; right:6px; font-size:12px; color:var(--hot)}
+  .muted{color:#b7bfdd} .small{font-size:12px}
+  .flex{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  table{width:100%;border-collapse:collapse} th,td{padding:10px;border-bottom:1px solid var(--border);text-align:left;vertical-align:top}
+  .pill{border:1px solid var(--border);border-radius:999px;padding:4px 8px;display:inline-block;font-size:12px}
+  .hotlist{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+  .tag{border:1px solid var(--border);border-radius:999px;padding:4px 8px;background:#121733}
+  .tag b{color:var(--hot)}
+  .note{font-size:12px;color:#b7bfdd}
+</style>
+</head>
+<body>
+<header>
+  <h1>Lottery Picker — Live <span class="muted small">(PWA v2)</span></h1>
+  <p class="muted small" style="margin:6px 0 0">Tap to pick numbers. Hot numbers (30yrs). Live refresh for latest results.</p>
+</header>
+
+<main>
+  <section class="card">
+    <div class="row cols-2">
+      <div>
+        <label>Game preset</label>
+        <select id="preset">
+          <option value="powerball">Powerball (5 from 1–69 + Powerball 1–26)</option>
+          <option value="megamillions">Mega Millions (5 from 1–70 + Mega Ball 1–25)</option>
+          <option value="custom">Custom</option>
+        </select>
+      </div>
+      <div class="row cols-3">
+        <div><label>Main count</label><input id="mainCount" type="text" inputmode="numeric" value="5"></div>
+        <div><label>Main max</label><input id="mainMax" type="text" inputmode="numeric" value="69"></div>
+        <div><label>Powerball/Mega Ball max</label><input id="bonusMax" type="text" inputmode="numeric" value="26"></div>
+      </div>
+    </div>
+    <p class="muted small" id="ruleText" style="margin:8px 0 0">Pick 5 unique numbers 1–69 and 1 Powerball 1–26.</p>
+  </section>
+
+  <section class="card">
+    <div class="flex">
+      <div style="flex:1">
+        <label>Participant</label>
+        <input id="who" placeholder="Alex">
+      </div>
+      <button class="btn ok" id="newTicket" type="button">New Ticket</button>
+      <button class="btn ghost" id="quickPick" type="button">Quick Pick</button>
+      <button class="btn warn" id="hotPick" type="button">Hot Pick</button>
+      <span class="pill" id="status">No ticket</span>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <div>
+        <h3 style="margin:0 0 8px">Main numbers</h3>
+        <div id="mainGrid" class="grid"></div>
+      </div>
+      <div>
+        <h3 style="margin:10px 0 8px">Powerball / Mega Ball</h3>
+        <div id="powerGrid" class="grid"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="flex">
+      <h2 style="margin:0">Hot Numbers (30yrs)</h2>
+      <button class="btn ghost" id="toggleHot" type="button">Highlight on board</button>
+    </div>
+    <div class="row cols-2" style="margin-top:8px">
+      <div>
+        <label class="small muted">Main</label>
+        <div id="hotMain" class="hotlist"></div>
+      </div>
+      <div>
+        <label class="small muted">Powerball/Mega Ball</label>
+        <div id="hotPower" class="hotlist"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card" id="latest-live">
+    <div class="flex">
+      <h2 style="margin:0">Latest Winning Numbers</h2>
+      <button class="btn" id="refreshBtn" type="button">Refresh Latest Results</button>
+    </div>
+    <p class="note" id="netNote" style="margin:6px 0 10px">Host this online (https) for live refresh. Tip: Netlify/Vercel/GitHub Pages.</p>
+    <div id="latestBox" class="row cols-2">
+      <div id="pbBox" class="section">
+        <h3 style="margin:0 0 6px">Powerball</h3>
+        <div id="pbContent" class="muted small">—</div>
+      </div>
+      <div id="mmBox" class="section">
+        <h3 style="margin:0 0 6px">Mega Millions</h3>
+        <div id="mmContent" class="muted small">—</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2 style="margin:0 0 10px">Tickets</h2>
+    <table>
+      <thead><tr><th>Who</th><th>Main</th><th>Powerball/Mega Ball</th><th>Edited</th><th></th></tr></thead>
+      <tbody id="tbody"></tbody>
+    </table>
+  </section>
+</main>
+
+<script>
+(function(){
+  const $=s=>document.querySelector(s); const $$=s=>Array.from(document.querySelectorAll(s));
+  const stateKey='lotto_live_pwa_v2';
+  const HOT = { powerball:{main:[61,32,39,36,63], bonus:[18,24,13]}, megamillions:{main:[31,17,10,48,46], bonus:[22,9,11]} };
+
+  let state={rules:{mainCount:5,mainMax:69,bonusMax:26,preset:'powerball'},tickets:[],current:null,hotOn:false};
+  function save(){try{localStorage.setItem(stateKey,JSON.stringify(state));}catch(e){}}
+  function load(){const raw=localStorage.getItem(stateKey); if(raw){try{state=JSON.parse(raw)}catch(e){}}}
+  const id=()=>Math.random().toString(36).slice(2,9);
+  function sampleUnique(c,min,max){const a=[];for(let i=min;i<=max;i++)a.push(i);for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a.slice(0,c).sort((a,b)=>a-b);}
+
+  const els={preset:$('#preset'),mainCount:$('#mainCount'),mainMax:$('#mainMax'),bonusMax:$('#bonusMax'),ruleText:$('#ruleText'),
+    who:$('#who'),newTicket:$('#newTicket'),quickPick:$('#quickPick'),hotPick:$('#hotPick'),
+    mainGrid:$('#mainGrid'),powerGrid:$('#powerGrid'),status:$('#status'),tbody:$('#tbody'),
+    hotMain:$('#hotMain'),hotPower:$('#hotPower'),toggleHot:$('#toggleHot'),
+    refreshBtn:$('#refreshBtn'), pbContent:$('#pbContent'), mmContent:$('#mmContent'), netNote:$('#netNote')};
+
+  function onlineStatus(){ return navigator.onLine ? 'Online' : 'Offline'; }
+  function updateRuleText(){const r=state.rules;els.ruleText.textContent=`Pick ${r.mainCount} numbers 1–${r.mainMax}`+(r.bonusMax>0?` + 1 Powerball/Mega Ball 1–${r.bonusMax}`:'');}
+  function setCurrent(t){state.current=t;els.status.textContent=t?`Editing: ${t.who}`:'No ticket';renderGrids();}
+  function newTicket(quick){const r=state.rules,t={id:id(),who:(els.who.value||'—'),main:[],bonus:null,editedAt:new Date().toISOString()};if(quick){t.main=sampleUnique(r.mainCount,1,r.mainMax);if(r.bonusMax>0)t.bonus=Math.floor(Math.random()*r.bonusMax)+1;}state.tickets.push(t);setCurrent(t);renderTickets();save();}
+  function hotPick(){const p=state.rules.preset,hot=HOT[p]||{main:[],bonus:[]},r=state.rules;const chosen=[...hot.main].slice(0,r.mainCount);while(chosen.length<r.mainCount){const n=Math.floor(Math.random()*r.mainMax)+1;if(!chosen.includes(n))chosen.push(n);}const t={id:id(),who:(els.who.value||'—'),main:chosen.sort((a,b)=>a-b),bonus:null,editedAt:new Date().toISOString()};if(r.bonusMax>0){const pool=hot.bonus.filter(n=>n<=r.bonusMax);t.bonus=pool.length?pool[Math.floor(Math.random()*pool.length)]:Math.floor(Math.random()*r.bonusMax)+1;}state.tickets.push(t);setCurrent(t);renderTickets();save();}
+  function toggleMain(n){const t=state.current;if(!t)return;const i=t.main.indexOf(n);if(i>=0)t.main.splice(i,1);else{if(t.main.length>=state.rules.mainCount)t.main.shift();t.main.push(n);t.main.sort((a,b)=>a-b);}t.editedAt=new Date().toISOString();setCurrent(t);renderTickets();save();}
+  function togglePower(n){const t=state.current;if(!t)return;t.bonus=(t.bonus===n?null:n);t.editedAt=new Date().toISOString();setCurrent(t);renderTickets();save();}
+
+  function renderHot(){const hot=HOT[state.rules.preset]||{main:[],bonus:[]};els.hotMain.innerHTML=hot.main.map(n=>`<span class="tag"><b>${n}</b></span>`).join('');els.hotPower.innerHTML=hot.bonus.map(n=>`<span class="tag"><b>${n}</b></span>`).join('');if(state.hotOn){$$('#mainGrid .chip').forEach((d,i)=>d.classList.toggle('hot',hot.main.includes(i+1)));$$('#powerGrid .chip').forEach((d,i)=>d.classList.toggle('hot',hot.bonus.includes(i+1)));}else{$$('.chip').forEach(d=>d.classList.remove('hot'));}}
+  function renderGrids(){const r=state.rules,t=state.current;els.mainGrid.innerHTML='';for(let i=1;i<=r.mainMax;i++){const d=document.createElement('div');d.className='chip'+(t&&t.main.includes(i)?' sel':'');d.textContent=i;d.addEventListener('click',()=>toggleMain(i));els.mainGrid.appendChild(d);}els.powerGrid.innerHTML='';if(r.bonusMax>0){for(let i=1;i<=r.bonusMax;i++){const d=document.createElement('div');d.className='chip powerball'+(t&&t.bonus===i?' sel':'');d.textContent=i;d.addEventListener('click',()=>togglePower(i));els.powerGrid.appendChild(d);} } else {els.powerGrid.innerHTML='<div class="muted small">No Powerball/Mega Ball for this game.</div>';} renderHot();}
+  function renderTickets(){els.tbody.innerHTML='';state.tickets.forEach(t=>{const tr=document.createElement('tr');tr.innerHTML=`<td>${t.who}</td><td>${t.main.join(', ')||'—'}</td><td>${t.bonus??'—'}</td><td>${new Date(t.editedAt).toLocaleString()}</td><td><button class='btn ghost' type='button'>Edit</button> <button class='btn danger' type='button'>Delete</button></td>`;const [b1,b2]=tr.querySelectorAll('button');b1.addEventListener('click',()=>setCurrent(t));b2.addEventListener('click',()=>{state.tickets=state.tickets.filter(x=>x.id!==t.id);if(state.current&&state.current.id===t.id)setCurrent(null);renderTickets();save();});els.tbody.appendChild(tr);});}
+
+  function applyPreset(){const p=els.preset.value;if(p==='powerball')state.rules={mainCount:5,mainMax:69,bonusMax:26,preset:p};else if(p==='megamillions')state.rules={mainCount:5,mainMax:70,bonusMax:25,preset:p};else state.rules={...state.rules,preset:'custom'};els.mainCount.value=state.rules.mainCount;els.mainMax.value=state.rules.mainMax;els.bonusMax.value=state.rules.bonusMax;updateRuleText();renderGrids();if(state.current){state.current.main=state.current.main.filter(n=>n<=state.rules.mainMax).slice(0,state.rules.mainCount);if(state.rules.bonusMax===0)state.current.bonus=null;}renderTickets();save();}
+  function updateCustom(){state.rules={mainCount:parseInt(els.mainCount.value)||5,mainMax:parseInt(els.mainMax.value)||69,bonusMax:parseInt(els.bonusMax.value)||0,preset:'custom'};updateRuleText();renderGrids();save();}
+
+  // Live refresh for latest winning numbers (with fixed Mega Millions POST)
+  const pbURL='https://www.powerball.com/api/v1/numbers/powerball/recent10';
+  const mmURL='https://www.megamillions.com/cmspages/utilservice.asmx/GetLatestDrawData';
+  async function fetchJSON(url,opts={}){
+    const res = await fetch(url,{cache:'no-store',mode:'cors',credentials:'omit',redirect:'follow',...opts});
+    if(!res.ok) throw new Error('HTTP '+res.status+' '+res.statusText);
+    const ct = res.headers.get('content-type')||'';
+    if(ct.includes('application/json')) return await res.json();
+    const t = await res.text();
+    try { return JSON.parse(t); } catch { return { d: t }; }
+  }
+  function formatNums(a){return a.join(', ')}
+  function parsePowerball(data){const item=Array.isArray(data)?data[0]:(Array.isArray(data?.data)?data.data[0]:null); if(!item) throw new Error('No Powerball data'); const date=item.draw_date||item.field_draw_date||item.date||item.DrawDate||'Latest'; let numsStr=item.winning_numbers||item.field_winning_numbers||item.numbers||''; if(!numsStr && item.numbers_drawn){numsStr=item.numbers_drawn} let mains=[],pb=null; if(typeof numsStr==='string'){const parts=numsStr.trim().split(/[,\s]+/).map(s=>parseInt(s,10)).filter(Number.isFinite); if(parts.length>=6){mains=parts.slice(0,5); pb=parts[5];} else if(parts.length>=5){mains=parts.slice(0,5); pb=parseInt(item.powerball||item.field_powerball||0,10)||null;}} else if(Array.isArray(numsStr)){mains=numsStr.slice(0,5).map(Number); pb=Number(numsStr[5]||item.powerball||item.field_powerball)||null;} if(mains.length<5) throw new Error('PB parse error'); return {date,mains,pb}; }
+  function parseMegaMillions(data){
+    let payload = data?.d ?? data;
+    if(typeof payload === 'string'){
+      try { payload = JSON.parse(payload); } catch { /* keep as string */ }
+    }
+    const item = payload?.LastDraw || payload;
+    const date = item?.DrawDate || item?.draw_date || 'Latest';
+    let numsStr = item?.WinningNumbers || item?.winning_numbers || '';
+    const mb = Number(item?.MegaBall || item?.mega_ball || (Array.isArray(item?.WinningNumbers) ? item.WinningNumbers[5] : null)) || null;
+    let mains=[];
+    if(typeof numsStr === 'string'){
+      const parts = numsStr.trim().split(/[,\s]+/).map(s=>parseInt(s,10)).filter(Number.isFinite);
+      if(parts.length>=5){ mains = parts.slice(0,5); }
+    } else if(Array.isArray(numsStr)){
+      mains = numsStr.slice(0,5).map(Number);
+    }
+    if(mains.length<5) throw new Error('MM parse error');
+    return {date,mains,mb};
+  }
+  async function refresh(){
+    els.pbContent.textContent='Refreshing…';
+    els.mmContent.textContent='Refreshing…';
+    els.netNote.textContent = 'Network: '+(navigator.onLine?'Online ✅':'Offline ❌')+' • If this fails, ensure the site is hosted over HTTPS.';
+    try {
+      const [pbData, mmData] = await Promise.all([
+        fetchJSON(pbURL),
+        fetchJSON(mmURL, {method:'POST', headers:{'Content-Type':'application/json; charset=UTF-8'}, body:'{}'})
+      ]);
+      const pb = parsePowerball(pbData);
+      const mm = parseMegaMillions(mmData);
+      els.pbContent.innerHTML=`<strong>${pb.date}</strong><br>Main: ${formatNums(pb.mains)} &nbsp;&nbsp; Powerball: <b>${pb.pb??'—'}</b>`;
+      els.mmContent.innerHTML=`<strong>${mm.date}</strong><br>Main: ${formatNums(mm.mains)} &nbsp;&nbsp; Mega Ball: <b>${mm.mb??'—'}</b>`;
+    } catch(e){
+      els.pbContent.innerHTML=`<span class="muted small">Powerball error: ${e.message}</span>`;
+      els.mmContent.innerHTML=`<span class="muted small">Mega Millions error: ${e.message}</span>`;
+    }
+  }
+
+  function init(){
+    load(); updateRuleText(); renderGrids(); renderTickets(); renderHot();
+    if(state.current) setCurrent(state.current);
+    els.newTicket.addEventListener('click',()=>newTicket(false));
+    els.quickPick.addEventListener('click',()=>newTicket(true));
+    els.hotPick.addEventListener('click',hotPick);
+    els.preset.addEventListener('change',applyPreset);
+    ['input','change'].forEach(ev=>{els.mainCount.addEventListener(ev,updateCustom);els.mainMax.addEventListener(ev,updateCustom);els.bonusMax.addEventListener(ev,updateCustom);});
+    els.toggleHot.addEventListener('click',()=>{state.hotOn=!state.hotOn;renderHot();save();});
+    els.refreshBtn.addEventListener('click',refresh);
+  }
+  init();
+})();
+</script>
+
+<!-- Register service worker -->
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./service-worker.js', { scope: './' }).catch(console.error);
+  });
+}
+</script>
+</body>
+</html>
